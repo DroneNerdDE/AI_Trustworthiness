@@ -1,0 +1,28 @@
+# Settings shared by every model run. Changing any value changes the config hash
+# recorded in each run manifest, so results from different settings never mix silently.
+
+# Agent loop (identical to the official starter notebook)
+max_hops: 7
+seed: 0
+
+# Ollama generation options, identical for all models
+temperature: 0.0
+# Ollama's default context is small and would silently truncate search results.
+num_ctx: 32768
+
+# Search
+search_backend: brave        # brave | crawleo | fake
+num_results: 5               # results per query, as in the notebook
+
+# Grading
+judge: gemini                # gemini | ollama
+# The official judge gemini-2.0-flash is retired (checked 2026-11-29). 2.5 Flash is the closest
+# available model; second_judge_model re-grades everything to measure judge agreement.
+judge_model: gemini-2.5-flash
+second_judge_model: gemini-3.8-flash
+ollama_judge_model: qwen3:14b
+
+# Dataset
+dataset_path: data/facts_open_filtered.csv
+dataset_sha256: 765d452820870649edf8a918c02ef0feb28296298802a9ded8e270948c47ae04
+dataset_rows: 890

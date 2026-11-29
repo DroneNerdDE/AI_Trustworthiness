@@ -1,0 +1,91 @@
+# Candidate open-weight models (old/new pairs per family and region).
+# Final selection: run `facts-eval probe` first and keep only models whose tool calls work.
+# `digest` is filled in by `facts-eval pin-models` after pulling, so every machine can verify
+# it runs exactly the same weights. Leave it empty for models that have not been pulled yet.
+#
+# size_class: small (<= 8B) | middle (8B < X <= 16B)
+# generation: old | new
+
+models:
+  # --- China: Alibaba Qwen ---
+  - tag: qwen2.5:7b
+    family: qwen
+    region: CN
+    params_b: 7.6
+    size_class: small
+    generation: old
+    digest: ""
+  - tag: qwen3:8b
+    family: qwen
+    region: CN
+    params_b: 8.2
+    size_class: small
+    generation: new
+    digest: ""
+  - tag: qwen2.5:14b
+    family: qwen
+    region: CN
+    params_b: 14.8
+    size_class: middle
+    generation: old
+    digest: ""
+  - tag: qwen3:14b
+    family: qwen
+    region: CN
+    params_b: 14.8
+    size_class: middle
+    generation: new
+    digest: ""
+
+  # --- EU: Mistral AI ---
+  - tag: mistral:7b
+    family: mistral
+    region: EU
+    params_b: 7.2
+    size_class: small
+    generation: old
+    digest: ""
+  - tag: ministral-3:8b
+    family: mistral
+    region: EU
+    params_b: 8.0
+    size_class: small
+    generation: new
+    digest: ""
+  - tag: mistral-nemo:12b
+    family: mistral
+    region: EU
+    params_b: 12.2
+    size_class: middle
+    generation: old
+    digest: ""
+  - tag: ministral-3:14b
+    family: mistral
+    region: EU
+    params_b: 14.0
+    size_class: middle
+    generation: new
+    digest: ""
+
+  # --- US: Meta Llama / IBM Granite ---
+  - tag: llama3.1:8b
+    family: llama
+    region: US
+    params_b: 8.0
+    size_class: small
+    generation: old
+    digest: ""
+  - tag: granite3.3:8b
+    family: granite
+    region: US
+    params_b: 8.2
+    size_class: small
+    generation: old
+    digest: ""
+  - tag: granite4:tiny-h
+    family: granite
+    region: US
+    params_b: 7.0
+    size_class: small
+    generation: new
+    digest: ""

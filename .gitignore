@@ -1,0 +1,21 @@
+# Secrets
+.env
+
+# Benchmark data is downloaded, not redistributed (see README)
+data/*
+!data/.gitkeep
+
+# Raw probe runs and local scratch results
+results/probe/
+results/scratch/
+
+# Private documents
+*.pdf
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/

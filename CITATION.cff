@@ -1,0 +1,7 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite it as below."
+title: "Trustworthiness of Open-Weight Large Language Models: An Evaluation on the FACTS Search V2 Benchmark"
+authors:
+  - family-names: "Götz"
+    given-names: "Benjamin"
+license: MIT
