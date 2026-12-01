@@ -14,6 +14,9 @@ Research questions:
 - **RQ2** Does model size influence factual accuracy? (small ≤ 8B vs. middle 8–16B)
 - **RQ3** Have newer open-weight models improved over older models of the same family and size?
 
+How the study changed since the exposé (decisions, deviations, limitations, interim findings) is
+documented in [`docs/research-log.md`](docs/research-log.md).
+
 Everything runs in Docker so it can be recreated on another machine and audited by others.
 If you find a mistake, please open an issue.
 
@@ -81,6 +84,7 @@ Deliberate differences, all in `config/experiment.yaml`:
 | Model access | `kaggle_benchmarks` | Ollama native chat API | local open-weight models |
 | `temperature` | provider default | `0.0` for all models | identical settings, reproducibility |
 | `num_ctx` | n/a | `32768` for all models | Ollama's default context would silently truncate search results |
+| Thinking | provider default | off for all models | only Qwen3 can think; same conditions for old and new models |
 | Judge | Gemini 2.0 Flash | Gemini 3.8 Flash, plus Gemini 3.5 Flash as second judge; temp 0, thinking off | 2.0 and 2.5 Flash are no longer available to new API users; two judges show how much the judge matters |
 | Judge errors | silently graded "C" | still "C", but `judge_error` recorded; `grade --retry-errors` | errors must not look like hedging |
 | Bootstrap CI | `random.seed(0)` (does **not** seed `DataFrame.sample`) | seeded `numpy` generator | reproducible CIs |
@@ -136,8 +140,8 @@ lines than rows.
   changed (`--force` overrides).
 - Runs are resumable: already answered `example_id`s are skipped. A question interrupted by the
   search budget is not saved and is redone on the next run.
-- Thinking mode of reasoning models (e.g. Qwen3) is controlled by `OLLAMA_THINK` and recorded in
-  the manifest. Keep it the same across models you compare.
+- Thinking mode is off for every model (`think: false` in `config/experiment.yaml`). Only Qwen3
+  can think; turning it off keeps the comparison with the older models fair.
 
 ## Model selection
 

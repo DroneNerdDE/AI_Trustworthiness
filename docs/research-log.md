@@ -1,0 +1,221 @@
+# Research log: FACTS Search V2 on open-weight models
+
+Running record of how the experiment changed since the exposé, why, and what that means for
+the presentation and the final paper. Newest decisions are added to the decision log; the
+other sections always describe the current state.
+
+Exposé: *Trustworthiness of Open-Weight Large Language Models: An Evaluation on the FACTS
+Search V2 Benchmark* (Nov 2026). Code state: see `git log`; every result file records the
+commit it was produced with (`results/<model>/manifest.json`).
+
+---
+
+## 1. Research goal
+
+**Original (exposé):** compare six open-weight models as three old/new pairs from the US, EU and
+China, in two size classes, on the public set of FACTS Search V2.
+
+**Revised (2026-12-01):** the regional design cannot be kept (see decision D7): one US model and
+one EU model never use the search tool, and there is no same-family US pair under 16B.
+The focus moves to **open-weight vs. proprietary models**; size and generation remain as
+secondary questions within the open-weight models.
+
+Proposed research questions (to be finalised):
+
+- **RQ1** How accurately do locally deployable open-weight LLMs (≤ 16B) answer the public set
+  of FACTS Search V2, and how large is the gap to the proprietary models reported by Cheng et al.
+  (2025) and on the Kaggle leaderboard?
+- **RQ2** Does model size influence factual accuracy within the open-weight models?
+  *H1: middle-sized models (8–16B) answer more questions correctly than small models (≤ 8B).*
+- **RQ3** Have newer open-weight models improved over older models of the same family and size?
+  *H2: newer models achieve a higher accuracy than their older counterparts.*
+- Additional observation (tool use): how often do open-weight models skip the search tool or
+  use it only once, and how does that relate to their accuracy?
+
+---
+
+## 2. Decision log
+
+| ID | Date | Decision | Reason | Consequence for the paper |
+|---|---|---|---|---|
+| D1 | 2026-11-29 | Run everything in Docker (Ollama + runner), pin images, Python dependencies and model digests | Reproducible on workstation and laptop; others can audit the code | Methods: describe environment; repo is the artefact |
+| D2 | 2026-11-29 | Port the official Kaggle starter notebook instead of using `kaggle_benchmarks` | Kaggle harness cannot call local models | Prompts, tool schema, hop limit, result format kept verbatim |
+| D3 | 2026-11-29 | Never store search results, only queries and counts | Provider terms (Brave, others) forbid storing API data | Search results cannot be published or re-analysed |
+| D4 | 2026-11-29 | `temperature = 0`, `seed = 0`, `num_ctx = 32768` for all models | Identical settings; Ollama's default context would truncate search results | Methods |
+| D5 | 2026-11-29 | Judge `gemini-3.8-flash`, second judge `gemini-3.5-flash`, thinking off | `gemini-2.0-flash` (official judge), `gemini-2.5-flash` and `-lite` are no longer available to new API users (404) | Limitation; report agreement between the two judges and with 50 manually graded answers |
+| D6 | 2026-11-30 | Search via **Serper** (Google organic results) instead of Brave; Tavily kept as alternative; Crawleo removed | Brave support declined the use of their API for this evaluation; Crawleo appears to be out of service (website 404) | Main limitation for RQ1: different search engine than the leaderboard |
+| D7 | 2026-12-01 | Drop `mistral:7b` and `granite3.3:8b` | Tool-use probe: 0/3 questions with a search call, answered from memory (wrong) | Fewer models; regional comparison no longer possible |
+| D8 | 2026-12-01 | Change focus from regions to open-weight vs. proprietary | Consequence of D7 and no same-family US pair ≤ 16B | Revised RQs (Section 1) |
+| D9 | 2026-12-01 | Thinking mode **off** for all models (`think: false`) | Only Qwen3 can think; older models cannot. Thinking also made Qwen3 3–40× slower | Same conditions for all models; Qwen3 is not evaluated at its strongest setting |
+
+---
+
+## 3. Current experimental setup
+
+### Models (9, all via Ollama, Q4 builds, digests pinned in `config/models.yaml`)
+
+| Family | Small (≤ 8B) old → new | Middle (8–16B) old → new |
+|---|---|---|
+| Qwen (Alibaba, CN) | `qwen2.5:7b` → `qwen3:8b` | `qwen2.5:14b` → `qwen3:14b` |
+| Mistral (EU) | – (`mistral:7b` dropped) → `ministral-3:8b` | `mistral-nemo:12b` → `ministral-3:14b` |
+| Llama / Granite (US) | `llama3.1:8b`, `granite4:tiny-h` (different families) | – |
+
+Same-family old/new pairs for RQ3: Qwen small, Qwen middle, Mistral middle.
+Unpaired models (RQ1 and RQ2 only): `ministral-3:8b`, `llama3.1:8b`, `granite4:tiny-h`.
+
+### Agent and data
+
+| Setting | Value | Source |
+|---|---|---|
+| Questions | 890 (public set, SHA256-checked) | Kaggle `deepmind/facts-search-public` |
+| System prompt, grader prompt, tool schema | verbatim | official starter notebook |
+| Max hops | 7 | starter notebook (not specified in the paper) |
+| Results per query | 5 | starter notebook (not specified in the paper) |
+| Search | Serper, Google organic results only (no answer box / knowledge graph) | D6 |
+| Generation | temperature 0, seed 0, `num_ctx` 32768, thinking off | D4, D9 |
+| Judge | `gemini-3.8-flash` (main), `gemini-3.5-flash` (second), temperature 0, thinking off | D5 |
+| Metrics | accuracy, hedging rate, attempted accuracy, F1, bootstrap 95% CI (seeded) | Cheng et al. (2025), notebook |
+
+---
+
+## 4. Deviations from the official FACTS Search setup
+
+| Aspect | Official (leaderboard) | This study | Effect |
+|---|---|---|---|
+| Models | proprietary APIs | open-weight, ≤ 16B, quantised (Q4) | quantisation may lower scores slightly |
+| Search engine | Brave Search API | Serper (Google results) | different index and ranking; Google snippets are shorter than Brave's description + extra snippets |
+| Judge | Gemini 2.0 Flash | Gemini 3.8 Flash (+ 3.5 Flash) | different judge; quantified via judge agreement and manual grading |
+| Temperature | provider default | 0 | more deterministic |
+| Thinking | provider default (reasoning models think) | off | open models not at their strongest setting |
+| Evaluation date | 2025 (paper), 2026 (Kaggle) | Dec 2026 | web content changes over time |
+| Bootstrap CI | `random.seed(0)`, which does not seed `DataFrame.sample` (bug) | seeded numpy generator | reproducible CIs |
+
+---
+
+## 5. Findings so far
+
+### Tool-use probe (2026-12-01, first 3 questions, Serper, thinking still **on** for Qwen3)
+
+| Model | Questions with a search | Mean searches | Seconds / question | Correct (by eye, of 3) |
+|---|---|---|---|---|
+| qwen2.5:7b | 3/3 | 1.0 | 3 | 1 |
+| qwen3:8b | 3/3 | 2.3 | 47 | 1 |
+| qwen2.5:14b | 3/3 | 4.0 | 29 | 2 |
+| qwen3:14b | 3/3 | 1.7 | 146 | 1 |
+| mistral:7b | 0/3 | 0 | 2 | 0 |
+| ministral-3:8b | 3/3 | 3.0 | 9 | 1 |
+| mistral-nemo:12b | 3/3 | 1.3 | 12 | 1 |
+| ministral-3:14b | 3/3 | 4.0 | 21 | 1 |
+| llama3.1:8b | 3/3 | 1.0 | 4 | 0 |
+| granite3.3:8b | 0/3 | 0 | 3 | 0 |
+| granite4:tiny-h | 1/3 | 0.3 | 4 | 1 |
+
+Observations worth presenting:
+- Declared tool support ≠ actual tool use: `mistral:7b` and `granite3.3:8b` list `tools` as an
+  Ollama capability but never called the search tool, and then hallucinated (e.g. population
+  1,247 instead of 489; wrong founder).
+- `llama3.1:8b` always stops after one search, then answers wrongly: shallow multi-hop behaviour.
+- Newer and larger models search more (Ministral 3, Qwen2.5 14B: 3–4 searches per question).
+- No malformed tool calls in any model: the Ollama tool-calling path itself is reliable.
+- Probe answers are not part of the evaluation (3 questions, not graded by the judge).
+
+### Search API test (2026-12-01, Serper, `qwen2.5:7b`, 5 questions)
+
+Every search returned 4–5 results, no search errors. Search usage so far: **63 Serper requests**
+(7 test + 56 probe) and 5 Brave requests on 2026-11-29 (before Brave declined; not used).
+
+### Judge availability (2026-12-01)
+
+All 5 grades by `gemini-3.8-flash` failed with `503 UNAVAILABLE` ("high demand") after 8 retries
+each; `gemini-3.5-flash` had not returned a grade after several minutes either. On 2026-11-29
+single test calls took 15–26 s (3.5 / 3.6 Flash) and 196–237 s (3.8 Flash). Failed grades are
+recorded as `judge_error` and can be repeated with `grade --retry-errors`. See open issue O1.
+
+### Expected effort for the full evaluation
+
+- Searches: ≈ 9 models × 890 questions × ~2 searches ≈ 16–17k Serper requests
+  (2,500 free, then about $1 per 1,000).
+- Runtime (with thinking on, from the probe): ≤ 30 s/question for most models (≤ 7.5 h per
+  model); Qwen3 must be re-measured with thinking off.
+- Judge calls: 9 × 890 × 2 judges ≈ 16k Gemini calls.
+
+---
+
+## 6. Reference numbers: proprietary models
+
+Cheng et al. (2025), arXiv:2512.10791, **Table 8** (FACTS Search). Important: these values are
+**averaged over the public and private set** (Table 1 caption); the paper does **not** report
+public-set-only numbers. *The exposé (Section 4.1) states that Cheng et al. report the public set
+separately: this must be corrected.* Public-set scores are only shown on the Kaggle leaderboard
+(open issue O3).
+
+| Model | F1 | Accuracy | Attempted acc. | Hedging | Avg. searches |
+|---|---|---|---|---|---|
+| Gemini 3 Pro | 85.6 | 83.8 | 87.6 | 4.4 | 3.39 |
+| GPT-5 | 81.4 | 77.7 | 85.5 | 9.1 | 4.28 |
+| Claude 4.5 Opus | 80.0 | 73.2 | 88.2 | 16.9 | 3.98 |
+| Claude 4.5 Sonnet | 78.5 | 69.8 | 89.7 | 22.2 | 4.02 |
+| o3 | 77.6 | 74.8 | 80.7 | 7.3 | 4.64 |
+| Grok 4 | 77.4 | 75.3 | 79.6 | 5.4 | 4.50 |
+| GPT-5 mini | 76.5 | 67.9 | 87.5 | 22.5 | 3.97 |
+| Grok 4 Fast | 75.1 | 67.3 | 85.0 | 20.9 | 4.74 |
+| Claude 4.1 Opus | 75.1 | 65.0 | 88.9 | 26.9 | 4.66 |
+| Claude 4 Sonnet | 74.7 | 66.3 | 85.7 | 22.6 | 4.49 |
+| o4 mini | 68.7 | 66.2 | 71.4 | 7.2 | 4.66 |
+| Gemini 2.5 Pro | 68.2 | 63.9 | 73.1 | 12.6 | 3.64 |
+| Gemini 2.5 Flash | 67.2 | 60.0 | 76.5 | 21.5 | 3.38 |
+| GPT-5.1 | 66.7 | 62.4 | 71.7 | 13.0 | 3.34 |
+| GPT-4.1 | 65.8 | 64.6 | 67.1 | 3.7 | 3.17 |
+
+Notes: Table 1 of the same paper lists "Claude 4.5 Sonnet Thinking" with 74.5 accuracy while
+Table 8 lists "Claude 4.5 Sonnet" with 69.8; the paper does not explain the difference. The paper
+names Brave as search tool and Gemini 2.0 Flash as judge, but does not specify the maximum
+number of hops or results per query. Average searches per question are a useful comparison
+point for the open-weight models' tool use.
+
+---
+
+## 7. Limitations (threats to validity)
+
+1. **Search engine:** Serper/Google instead of Brave; the comparison with proprietary models
+   (RQ1) is therefore approximate.
+2. **Judge:** the official judge is no longer available; a newer Gemini judges the answers.
+   Mitigation: second judge + 50 manually graded answers (agreement, Cohen's κ).
+3. **Public vs. combined split:** the paper's proprietary numbers average public and private
+   sets; this study only uses the public set.
+4. **Thinking off and quantisation:** open models are not evaluated at their strongest
+   configuration.
+5. **Tool use confound:** some models skip search; their scores partly measure tool use.
+   Mitigation: report `no_search_rate` and mean searches per model.
+6. **Contamination:** newer models may have seen the public questions during training.
+7. **Time:** search results change; all runs should happen in a short time window and are dated
+   in the manifests.
+8. **Model selection:** reduced from the planned 3 regional pairs to 3 same-family pairs (two
+   families) plus 3 unpaired models.
+
+---
+
+## 8. Open issues
+
+| ID | Issue | Next step |
+|---|---|---|
+| O1 | Gemini judges overloaded (503) | Retry at other times; consider Gemini Batch API or a local Ollama judge as fallback; decide before full grading |
+| O2 | Qwen3 speed with thinking off unknown | Re-run probe for `qwen3:8b` and `qwen3:14b` |
+| O3 | Public-set-only scores of proprietary (and newly added open-weight) models | Read off the Kaggle leaderboard in a browser, note date of access |
+| O4 | Exposé statement on public-set numbers in Cheng et al. is wrong | Correct in paper (Section 6 above) |
+| O5 | Serper request format verified only empirically (docs site unreachable) | Fine for now: 5/5 test questions returned results |
+
+---
+
+## 9. Material for the presentation
+
+Possible storyline:
+1. Motivation: LLMs as search replacement → trustworthiness = factual correctness with search.
+2. FACTS Search V2 and the leaderboard gap (almost only proprietary models).
+3. Setup: local, reproducible Docker pipeline; what was kept from the official harness.
+4. What changed and why (D5–D9) → honest limitations.
+5. Early finding: declared tool support ≠ actual tool use (probe table).
+6. Results: accuracy / hedging / F1 per model vs. proprietary reference (once available).
+
+Planned figures: accuracy with CI per model next to proprietary references; old vs. new per
+family; accuracy vs. mean searches per question; judge agreement.

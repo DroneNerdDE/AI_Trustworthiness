@@ -9,6 +9,9 @@ seed: 0
 temperature: 0.0
 # Ollama's default context is small and would silently truncate search results.
 num_ctx: 32768
+# Thinking off for all models (only Qwen3 can think; the older models cannot), so every model
+# answers under the same conditions. Ollama accepts `false` for non-thinking models too.
+think: false
 
 # Search
 search_backend: serper       # serper | tavily | brave | fake

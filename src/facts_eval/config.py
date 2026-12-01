@@ -18,6 +18,7 @@ class ExperimentConfig:
     seed: int
     temperature: float
     num_ctx: int
+    think: bool | None
     search_backend: str
     num_results: int
     judge: str

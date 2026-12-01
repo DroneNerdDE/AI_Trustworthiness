@@ -51,11 +51,6 @@ def _env_int(name: str) -> int | None:
     return int(value) if value else None
 
 
-def _think_setting() -> bool | None:
-    value = os.environ.get("OLLAMA_THINK", "").strip().lower()
-    return {"true": True, "false": False}.get(value)
-
-
 @app.callback()
 def main(verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False) -> None:
     logging.basicConfig(
@@ -171,7 +166,6 @@ def run(
         )
     if spec.digest and spec.digest != digest:
         raise typer.BadParameter(f"{spec.tag} digest {digest} differs from pinned {spec.digest}")
-    think = _think_setting()
     write_manifest(
         manifest_path,
         spec=spec,
@@ -179,7 +173,7 @@ def run(
         host=_ollama_host(),
         digest=digest,
         search_backend=backend_name,
-        extra={"think": think, "limit": limit, "max_search_calls": budget_limit},
+        extra={"limit": limit, "max_search_calls": budget_limit},
     )
 
     budget = SearchBudget(budget_limit)
@@ -189,7 +183,7 @@ def run(
         make_backend(backend_name, cfg.num_results),
         max_hops=cfg.max_hops,
         options={"temperature": cfg.temperature, "seed": cfg.seed, "num_ctx": cfg.num_ctx},
-        think=think,
+        think=cfg.think,
         budget=budget,
     )
     try:
@@ -237,7 +231,7 @@ def probe(
             make_backend(backend_name, cfg.num_results),
             max_hops=cfg.max_hops,
             options={"temperature": cfg.temperature, "seed": cfg.seed, "num_ctx": cfg.num_ctx},
-            think=_think_setting(),
+            think=cfg.think,
         )
         for row in df.itertuples(index=False):
             trace = agent.run(row.problem)
