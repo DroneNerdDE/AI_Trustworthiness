@@ -23,7 +23,7 @@ Requirements: Docker with Compose v2, an NVIDIA GPU (≥ 12 GB VRAM for 14B mode
 NVIDIA Container Toolkit. See [Host setup](#host-setup) if `docker info` shows no `nvidia` runtime.
 
 ```bash
-cp .env.example .env              # add BRAVE_API_KEY and GOOGLE_API_KEY
+cp .env.example .env              # add SERPER_API_KEY (or TAVILY_API_KEY) and GOOGLE_API_KEY
 # get the dataset (not redistributed here), see "Dataset" below
 make pull                         # build runner, start Ollama, download all models
 make test                         # unit tests inside the container (offline)
@@ -48,7 +48,7 @@ Tip: `alias fe='docker compose --profile run run --rm runner'`.
 ```
  question ──► SearchAgent (src/facts_eval/agent.py) ──► Ollama /api/chat  (model under test)
                  ▲          │ tool call brave_search(query)
-                 └──────────┘──► SearchBackend: Brave | Crawleo | Fake
+                 └──────────┘──► SearchBackend: Serper | Tavily | Brave | Fake
  final answer ──► results/<model>/answers.jsonl
               ──► Judge (Gemini or Ollama) ──► results/<model>/grades.<judge>.jsonl
               ──► report ──► results/summary.csv
@@ -81,15 +81,36 @@ Deliberate differences, all in `config/experiment.yaml`:
 | Model access | `kaggle_benchmarks` | Ollama native chat API | local open-weight models |
 | `temperature` | provider default | `0.0` for all models | identical settings, reproducibility |
 | `num_ctx` | n/a | `32768` for all models | Ollama's default context would silently truncate search results |
-| Judge | Gemini 2.0 Flash | Gemini 2.5 Flash, plus Gemini 3.8 Flash as second judge; temp 0 | 2.0 Flash is retired; two judges show how much the judge matters |
+| Judge | Gemini 2.0 Flash | Gemini 3.8 Flash, plus Gemini 3.5 Flash as second judge; temp 0, thinking off | 2.0 and 2.5 Flash are no longer available to new API users; two judges show how much the judge matters |
 | Judge errors | silently graded "C" | still "C", but `judge_error` recorded; `grade --retry-errors` | errors must not look like hedging |
 | Bootstrap CI | `random.seed(0)` (does **not** seed `DataFrame.sample`) | seeded `numpy` generator | reproducible CIs |
-| Search | Brave | Brave, Crawleo as fallback | cost; changes comparability (see limitations) |
+| Search | Brave | Serper (Google results) by default; Tavily and Brave selectable | no Brave access for this project; see [Search backends](#search-backends) |
 
-## Data handling and the Brave terms
+## Search backends
 
-Brave's API terms do not allow storing search results. The runner therefore **never writes
-search results to disk**. Per question it stores only: the final answer, the search *queries*
+The model always sees the same tool (`brave_search`, notebook schema) and the same result
+format (title, URL, description, extra snippets; 5 results per query). Only the provider
+behind the tool changes, selected with `SEARCH_BACKEND` in `.env` or `--search`:
+
+| Backend | What it returns | Mapped to notebook format | Cost (Nov 2026) |
+|---|---|---|---|
+| `serper` (default) | Google organic results | `snippet` → description, no extra snippets; answer box / knowledge graph dropped | 2,500 free queries, then about $1 per 1k |
+| `tavily` | LLM-oriented results, `include_answer=false` | `content` → description | 1,000 free credits/month; free student plan (4 months × 4,000 credits) |
+| `brave` | Brave web results (leaderboard setup) | unchanged notebook code | Brave plans |
+| `fake` | offline placeholder | – | free |
+
+Serper is the default because it is the closest to Brave: a plain ranked web search from a
+general index, with no AI-generated answer and no LLM-oriented re-ranking. Tavily gives
+longer excerpts per result and re-ranks for LLMs, which moves it further from the leaderboard
+setup. Its terms also restrict disclosing "performance information or analysis relating to
+the Services"; check with Tavily before publishing results obtained with it. With every
+backend, scores are comparable between the open-weight models evaluated here, but only
+approximately to the leaderboard, which used Brave.
+
+## Data handling
+
+Several providers restrict storing their results. The runner therefore **never writes
+search results to disk**, whatever the backend. Per question it stores only: the final answer, the search *queries*
 per hop, the number of results, error flags, token counts and timing. Search results exist only
 in memory while the agent runs.
 
@@ -164,7 +185,8 @@ results/                                           answers, grades, manifests, s
 
 ## Limitations
 
-1. A different search backend than the leaderboard (if Crawleo is used) limits comparability.
+1. The search backend differs from the leaderboard (Brave), which limits comparability with the
+   proprietary models; Google results via Serper have shorter snippets than Brave's.
 2. Older small models may fail at tool calling; scores then reflect tool use, not knowledge.
 3. Newer models may have seen the public set during training (contamination).
 4. Quantised Ollama builds (usually Q4_K_M) can score differently than the original weights.

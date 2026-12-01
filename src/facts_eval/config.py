@@ -23,6 +23,7 @@ class ExperimentConfig:
     judge: str
     judge_model: str
     second_judge_model: str
+    judge_thinking: bool
     ollama_judge_model: str
     dataset_path: str
     dataset_sha256: str

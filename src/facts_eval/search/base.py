@@ -55,6 +55,7 @@ def to_tool_response(raw: dict | None, parsed: list[dict]) -> SearchResponse:
         if not result_string:
             return SearchResponse(json.dumps({"result": "No results or results parsing error."}), 0)
         return SearchResponse(json.dumps({"result": result_string}), len(parsed))
+    # Verbatim notebook text for every backend, so the model-facing output stays identical
     return SearchResponse(json.dumps({"result": "Error: Brave API error."}), 0, error="api_error")
 
 

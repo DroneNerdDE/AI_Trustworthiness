@@ -11,15 +11,18 @@ temperature: 0.0
 num_ctx: 32768
 
 # Search
-search_backend: brave        # brave | crawleo | fake
+search_backend: serper       # serper | tavily | brave | fake
 num_results: 5               # results per query, as in the notebook
 
 # Grading
 judge: gemini                # gemini | ollama
-# The official judge gemini-2.0-flash is retired (checked 2026-11-29). 2.5 Flash is the closest
-# available model; second_judge_model re-grades everything to measure judge agreement.
-judge_model: gemini-2.5-flash
-second_judge_model: gemini-3.8-flash
+# The official judge gemini-2.0-flash and also 2.5 Flash / 2.5 Flash-Lite are no longer available
+# to new API users (checked 2026-11-29). 3.8 Flash is the main judge; 3.5 Flash, the oldest model
+# still available, re-grades everything to measure how much the choice of judge matters.
+judge_model: gemini-3.8-flash
+second_judge_model: gemini-3.5-flash
+# Thinking off, like the non-thinking Gemini 2.0 Flash used for the leaderboard
+judge_thinking: false
 ollama_judge_model: qwen3:14b
 
 # Dataset

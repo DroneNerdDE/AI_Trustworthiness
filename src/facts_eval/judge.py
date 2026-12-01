@@ -50,7 +50,12 @@ class _BaseJudge:
     def _complete(self, prompt: str) -> str:
         raise NotImplementedError
 
-    @retry(stop=stop_after_attempt(4), wait=wait_exponential(multiplier=2, min=2), reraise=True)
+    # Gemini answers 503 under high demand; back off for up to ~5 minutes per item
+    @retry(
+        stop=stop_after_attempt(8),
+        wait=wait_exponential(multiplier=2, min=2, max=60),
+        reraise=True,
+    )
     def _complete_with_retry(self, prompt: str) -> str:
         return self._complete(prompt)
 
@@ -64,7 +69,9 @@ class _BaseJudge:
 
 
 class GeminiJudge(_BaseJudge):
-    def __init__(self, model: str = "gemini-2.0-flash", api_key: str | None = None):
+    def __init__(
+        self, model: str = "gemini-3.8-flash", api_key: str | None = None, thinking: bool = False
+    ):
         from google import genai
         from google.genai import types
 
@@ -72,7 +79,10 @@ class GeminiJudge(_BaseJudge):
         if not api_key:
             raise ValueError("GOOGLE_API_KEY is required for the Gemini judge (set it in .env).")
         self._client = genai.Client(api_key=api_key)
-        self._config = types.GenerateContentConfig(temperature=0.0)
+        self._config = types.GenerateContentConfig(
+            temperature=0.0,
+            thinking_config=None if thinking else types.ThinkingConfig(thinking_budget=0),
+        )
         self.model = model
         self.name = f"gemini/{model}"
 

@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Annotated
 
@@ -138,7 +139,7 @@ def _check_resume(manifest_path: Path, config_hash: str, force: bool) -> None:
 def run(
     model: ModelOpt,
     limit: Annotated[int | None, typer.Option(help="Only the first N questions")] = None,
-    search: Annotated[str | None, typer.Option(help="brave | crawleo | fake")] = None,
+    search: Annotated[str | None, typer.Option(help="serper | tavily | brave | fake")] = None,
     max_search_calls: Annotated[int | None, typer.Option(help="Abort after N searches")] = None,
     results_dir: Annotated[Path, typer.Option()] = storage.RESULTS_DIR,
     force: Annotated[bool, typer.Option(help="Resume even if the config changed")] = False,
@@ -218,7 +219,7 @@ def run(
 def probe(
     model: Annotated[list[str], typer.Option("--model", "-m")],
     n: Annotated[int, typer.Option(help="Number of questions")] = 3,
-    search: Annotated[str | None, typer.Option(help="brave | crawleo | fake")] = None,
+    search: Annotated[str | None, typer.Option(help="serper | tavily | brave | fake")] = None,
 ) -> None:
     """Check on a few questions whether models actually call the search tool.
 
@@ -263,7 +264,7 @@ def _make_judge(judge: str, judge_model: str | None):
 
     cfg = load_experiment()
     if judge == "gemini":
-        return GeminiJudge(judge_model or cfg.judge_model)
+        return GeminiJudge(judge_model or cfg.judge_model, thinking=cfg.judge_thinking)
     if judge == "ollama":
         return OllamaJudge(_ollama_client(), judge_model or cfg.ollama_judge_model)
     raise typer.BadParameter(f"Unknown judge '{judge}'")
@@ -279,6 +280,7 @@ def grade(
     retry_errors: Annotated[
         bool, typer.Option(help="Re-grade items whose judge call failed")
     ] = False,
+    workers: Annotated[int, typer.Option(help="Parallel judge requests")] = 8,
 ) -> None:
     """Grade stored answers with the LLM judge (resumable, no search calls)."""
     cfg = load_experiment()
@@ -303,20 +305,30 @@ def grade(
             if a["example_id"] not in done
         ]
         typer.echo(f"{tag}: grading {len(answers)} answers with {judge_obj.name}")
-        for a in answers:
+
+        def grade_one(a: dict, tag: str = tag) -> dict:
             q = gold.loc[a["example_id"]]
             g = judge_obj.grade(q["problem"], q["gold answer"], a["final_answer"])
-            storage.append_jsonl(
-                path,
-                {
-                    "example_id": a["example_id"],
-                    "model": tag,
-                    "judge": judge_obj.name,
-                    "grade": g.letter,
-                    "judge_raw": g.raw,
-                    "judge_error": g.error,
-                },
-            )
+            return {
+                "example_id": a["example_id"],
+                "model": tag,
+                "judge": judge_obj.name,
+                "judge_thinking": cfg.judge_thinking,
+                "grade": g.letter,
+                "judge_raw": g.raw,
+                "judge_error": g.error,
+            }
+
+        # Records are written from this thread only, as each grade finishes (resumable)
+        errors = 0
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+            futures = [pool.submit(grade_one, a) for a in answers]
+            for i, future in enumerate(as_completed(futures), start=1):
+                record = future.result()
+                storage.append_jsonl(path, record)
+                errors += bool(record["judge_error"])
+                if i % 25 == 0 or i == len(futures):
+                    typer.echo(f"  {i}/{len(futures)} graded, {errors} judge errors")
 
 
 def _load_graded(results_dir: Path, judge_name: str | None) -> pd.DataFrame:
@@ -408,6 +420,12 @@ def report(
     shown[pct] = (shown[pct] * 100).round(1)
     typer.echo(shown.to_string(index=False))
     typer.echo(f"\nTotal search calls: {int(summary['total_searches'].sum())}  -> {out}")
+    for r in summary[summary["judge_errors"] > 0].itertuples():
+        typer.echo(
+            f"WARNING: {r.judge_errors}/{r.n} grades of {r.model} by {r.judge} are judge errors "
+            f"(counted as not attempted). Rerun `grade --retry-errors` before using these numbers.",
+            err=True,
+        )
 
     judges = sorted(graded["judge"].unique())
     for i, j1 in enumerate(judges):
