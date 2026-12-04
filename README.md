@@ -5,17 +5,25 @@ Evaluation on the FACTS Search V2 Benchmark"* (Benjamin Götz, THA, WS 2026/27).
 
 The [FACTS Search V2](https://www.kaggle.com/benchmarks/google/facts-search) leaderboard
 lists almost only proprietary models. This repo runs the **public set (890 questions)** against
-open-weight models served locally by [Ollama](https://ollama.com), following the official
-starter notebook as closely as possible, and reports accuracy, hedging rate, attempted accuracy
-and F1 as in Cheng et al. (2025).
+locally deployable open-weight models (≤ 16B) served by [Ollama](https://ollama.com), following
+the official starter notebook as closely as possible, and reports accuracy, hedging rate,
+attempted accuracy and F1 as in Cheng et al. (2025).
 
-Research questions:
-- **RQ1** How accurately do open-weight LLMs answer the public set, compared to the proprietary models?
-- **RQ2** Does model size influence factual accuracy? (small ≤ 8B vs. middle 8–16B)
+Research questions (revised 2026-12-01, see decision D8 in the research log):
+- **RQ1** How accurately do locally deployable open-weight LLMs (≤ 16B) answer the public set
+  of FACTS Search V2, and how large is the gap to the proprietary models reported by Cheng et al.
+  (2025) and on the Kaggle leaderboard?
+- **RQ2** Does model size influence factual accuracy within the open-weight models?
+  *H1: middle-sized models (8–16B) answer more questions correctly than small models (≤ 8B).*
 - **RQ3** Have newer open-weight models improved over older models of the same family and size?
+  *H2: newer models achieve a higher accuracy than their older counterparts.*
+- **Additional observation (tool use):** how often do open-weight models skip the search tool or
+  use it only once, and how does that relate to their accuracy?
 
-How the study changed since the exposé (decisions, deviations, limitations, interim findings) is
-documented in [`docs/research-log.md`](docs/research-log.md).
+The exposé's original regional comparison (US / EU / China) was dropped: two models never used
+the search tool and there is no same-family US pair under 16B. How the study changed since the
+exposé (decisions, deviations, limitations, interim findings) is documented in
+[`docs/research-log.md`](docs/research-log.md).
 
 Everything runs in Docker so it can be recreated on another machine and audited by others.
 If you find a mistake, please open an issue.
@@ -50,8 +58,8 @@ Tip: `alias fe='docker compose --profile run run --rm runner'`.
 
 ```
  question ──► SearchAgent (src/facts_eval/agent.py) ──► Ollama /api/chat  (model under test)
-                 ▲          │ tool call brave_search(query)
-                 └──────────┘──► SearchBackend: Serper | Tavily | Brave | Fake
+                 ▲          │ tool call brave_search(query)   (tool name kept from the notebook)
+                 └──────────┘──► SearchBackend: Serper (default) | Tavily | Brave | Fake
  final answer ──► results/<model>/answers.jsonl
               ──► Judge (Gemini or Ollama) ──► results/<model>/grades.<judge>.jsonl
               ──► report ──► results/summary.csv
@@ -145,11 +153,26 @@ lines than rows.
 
 ## Model selection
 
-Candidates live in `config/models.yaml`: pairs of an old and a new model from the same family,
-from the US, EU and China, small (≤ 8B) and middle-sized (8–16B). All must support tool calling.
-Run `probe` before spending search budget: older small models often fail to call the tool
-(e.g. `llama3.2:3b` hallucinated tool calls in an earlier project), which would measure tool
-use rather than factuality. `report` therefore also shows `no_search_rate` and `tool_error_rate`.
+The models live in `config/models.yaml`: 9 open-weight models (Ollama Q4 builds, digests pinned),
+small (≤ 8B) and middle-sized (8–16B), with old/new pairs from the same family where possible.
+
+| Family | Small (≤ 8B) old → new | Middle (8–16B) old → new |
+|---|---|---|
+| Qwen | `qwen2.5:7b` → `qwen3:8b` | `qwen2.5:14b` → `qwen3:14b` |
+| Mistral | `ministral-3:8b` (new only) | `mistral-nemo:12b` → `ministral-3:14b` |
+| Llama / Granite | `llama3.1:8b`, `granite4:tiny-h` (different families) | – |
+
+Same-family pairs for RQ3: Qwen small, Qwen middle, Mistral middle. The unpaired models
+(`ministral-3:8b`, `llama3.1:8b`, `granite4:tiny-h`) count for RQ1 and RQ2 only.
+
+`mistral:7b` and `granite3.3:8b` were **dropped** after the tool-use probe (2026-12-01): both
+declare tool support in Ollama but never called the search tool in 3 questions and answered from
+memory. They stay in `models.yaml` under `excluded` for documentation and are not run.
+
+Run `probe` before spending search budget on a new model: declared tool support does not mean
+the model actually searches, and a model that skips the tool would measure tool use rather than
+factuality. `report` therefore also shows `no_search_rate` and `tool_error_rate`, which feed the
+tool-use observation.
 
 ## Host setup
 
@@ -190,11 +213,19 @@ results/                                           answers, grades, manifests, s
 ## Limitations
 
 1. The search backend differs from the leaderboard (Brave), which limits comparability with the
-   proprietary models; Google results via Serper have shorter snippets than Brave's.
-2. Older small models may fail at tool calling; scores then reflect tool use, not knowledge.
-3. Newer models may have seen the public set during training (contamination).
-4. Quantised Ollama builds (usually Q4_K_M) can score differently than the original weights.
-5. The search index changes over time; runs at different dates see different results.
+   proprietary models (RQ1); Google results via Serper have shorter snippets than Brave's.
+2. The official judge (Gemini 2.0 Flash) is no longer available; Gemini 3.8 Flash judges instead,
+   checked against a second judge and 50 manually graded answers.
+3. Cheng et al. (2025) average public and private sets; this study uses only the public set.
+   Public-set-only proprietary scores come from the Kaggle leaderboard.
+4. Thinking is off and Ollama builds are quantised (usually Q4_K_M): the open models are not
+   evaluated at their strongest configuration.
+5. Some models skip or barely use search; their scores then partly reflect tool use, not
+   knowledge (reported via `no_search_rate` and mean searches per question).
+6. Newer models may have seen the public set during training (contamination).
+7. The search index changes over time; runs at different dates see different results.
+
+The full list, with mitigations, is in Section 7 of the [research log](docs/research-log.md).
 
 ## License
 
