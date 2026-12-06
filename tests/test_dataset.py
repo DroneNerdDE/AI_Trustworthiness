@@ -42,3 +42,16 @@ def test_config_hash_ignores_judge():
     cfg = load_experiment(ROOT / "config/experiment.yaml")
     assert replace(cfg, judge_model="other").config_hash() == cfg.config_hash()
     assert replace(cfg, num_ctx=4096).config_hash() != cfg.config_hash()
+
+
+def test_samples_are_nested_and_seeded():
+    import pandas as pd
+
+    from facts_eval.dataset import sample_questions
+
+    df = pd.DataFrame({"example_id": [f"q{i}" for i in range(890)]})
+    small = set(sample_questions(df, 150)["example_id"])
+    large = set(sample_questions(df, 250)["example_id"])
+    assert len(small) == 150 and small < large
+    assert small == set(sample_questions(df, 150, seed=0)["example_id"])
+    assert small != set(sample_questions(df, 150, seed=1)["example_id"])

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 KAGGLE_DATASET = "deepmind/facts-search-public"
@@ -51,3 +52,14 @@ def load_dataset(
     if not df["example_id"].is_unique:
         raise DatasetError("example_id is not unique")
     return df[COLUMNS].reset_index(drop=True)
+
+
+def sample_questions(df: pd.DataFrame, n: int, seed: int = 0) -> pd.DataFrame:
+    """The first n questions of a fixed random order of the whole set.
+
+    Samples are nested: with the same seed, the 150-question sample is part of the
+    250-question sample and of the full set, so a model can be extended step by step
+    without answering any question twice. Questions keep their dataset order.
+    """
+    order = np.random.default_rng(seed).permutation(len(df))
+    return df.iloc[np.sort(order[:n])].reset_index(drop=True)

@@ -47,6 +47,8 @@ Proposed research questions (to be finalised):
 | D7 | 2026-12-01 | Drop `mistral:7b` and `granite3.3:8b` | Tool-use probe: 0/3 questions with a search call, answered from memory (wrong) | Fewer models; regional comparison no longer possible |
 | D8 | 2026-12-01 | Change focus from regions to open-weight vs. proprietary | Consequence of D7 and no same-family US pair ≤ 16B | Revised RQs (Section 1) |
 | D9 | 2026-12-01 | Thinking mode **off** for all models (`think: false`) | Only Qwen3 can think; older models cannot. Thinking also made Qwen3 3–40× slower | Same conditions for all models; Qwen3 is not evaluated at its strongest setting |
+| D10 | 2026-12-06 | First run of the 5 small models on a **random sample of 150 questions** (`--sample 150`, seed 0); the remaining 740 are added later | 2,437 Serper credits left, a full run of the small models needs ~6,800 searches; interim results needed for the presentation | Samples are nested (first N of a fixed random order) and every question is answered only once per model; the two batches run at different dates (limitation 9) |
+| D11 | 2026-12-06 | **Interim judge: local `qwen3:14b`** via Ollama (thinking off); the Gemini judges grade the same answers later | Gemini free tier fails with 503; paid route not set up yet | Interim accuracies are preliminary and must be labelled with the judge; final numbers come from Gemini; report shows the agreement between judges |
 
 ---
 
@@ -122,7 +124,7 @@ Observations worth presenting:
 ### Search API test (2026-12-01, Serper, `qwen2.5:7b`, 5 questions)
 
 Every search returned 4–5 results, no search errors. Search usage so far: **63 Serper requests**
-(7 test + 56 probe) and 5 Brave requests on 2026-11-29 (before Brave declined; not used).
+(7 test + 56 probe; plus 1,012 for the interim run on 2026-12-06) and 5 Brave requests on 2026-11-29 (before Brave declined; not used).
 
 ### Judge availability (2026-12-01)
 
@@ -130,6 +132,39 @@ All 5 grades by `gemini-3.8-flash` failed with `503 UNAVAILABLE` ("high demand")
 each; `gemini-3.5-flash` had not returned a grade after several minutes either. On 2026-11-29
 single test calls took 15–26 s (3.5 / 3.6 Flash) and 196–237 s (3.8 Flash). Failed grades are
 recorded as `judge_error` and can be repeated with `grade --retry-errors`. See open issue O1.
+
+### Interim results: small models, 150-question sample (2026-12-06)
+
+Sample: first 150 questions of a fixed random order (seed 0), identical for all models; Serper
+search; thinking off. **Judge: local `qwen3:14b` (preliminary, D11).** CI = bootstrap 95% radius.
+
+| Model | Accuracy | Hedging | Attempted acc. | F1 | Mean searches | Questions without search |
+|---|---|---|---|---|---|---|
+| ministral-3:8b | 32.0 ± 7.3 | 7.3 | 34.5 | 33.2 ± 7.3 | 2.74 | 0.7% |
+| llama3.1:8b | 29.3 ± 7.3 | 16.0 | 34.9 | 31.9 ± 7.7 | 1.16 | 0% |
+| qwen2.5:7b | 28.7 ± 6.7 | 18.7 | 35.2 | 31.6 ± 7.3 | 1.29 | 0% |
+| qwen3:8b | 28.7 ± 7.3 | 7.3 | 30.9 | 29.8 ± 7.5 | 1.06 | 2.7% |
+| granite4:tiny-h | 16.0 ± 6.0 | 19.3 | 19.8 | 17.7 ± 6.8 | 0.50 | 62.7% |
+
+First observations (preliminary, judge not yet validated):
+- All small open-weight models are far below the weakest proprietary model in Cheng et al.
+  (Gemini 2.5 Flash, 60.0% accuracy, public + private set): roughly 30 points for the best.
+- The four models that search reliably lie within one confidence interval of each other
+  (29–32%); with 150 questions, differences of a few points are not significant.
+- `granite4:tiny-h` answers 63% of the questions without searching and is clearly worst, which
+  supports the tool-use observation from the probe.
+- Generation (RQ3, small Qwen pair): `qwen3:8b` is not better than `qwen2.5:7b` (both 28.7%), but
+  hedges far less (7.3% vs. 18.7%), so its attempted accuracy is lower: more confident, not more
+  correct.
+- With thinking off, `qwen3:8b` searches less (1.06 per question) than in the probe with
+  thinking on (2.3).
+- All models search far less than the proprietary models (3.2–4.7 searches per question,
+  Table 8); `ministral-3:8b`, the most active searcher, is the most accurate.
+- One `ministral-3:8b` answer failed because the model called a misspelled tool (`brase_search`);
+  Ollama rejected the request and the answer counts as failed, as in the official notebook.
+- Spot check of 12 random judge grades: all plausible.
+
+Search usage: 1,012 Serper requests for 750 answers (about 1,425 of 2,500 free credits left).
 
 ### Expected effort for the full evaluation
 
@@ -192,6 +227,11 @@ point for the open-weight models' tool use.
    in the manifests.
 8. **Model selection:** reduced from the planned 3 regional pairs to 3 same-family pairs (two
    families) plus 3 unpaired models.
+9. **Two batches:** the first 150 questions per model and the remaining 740 are answered at
+   different dates, so search results may differ slightly between batches. Settings, Ollama
+   version and model weights are identical (enforced by config hash and pinned digests).
+10. **Interim judge:** grades by the local `qwen3:14b` are preliminary; `qwen3:14b` is also one
+    of the evaluated models, so it must not be the final judge (self-preference bias).
 
 ---
 
@@ -199,7 +239,7 @@ point for the open-weight models' tool use.
 
 | ID | Issue | Next step |
 |---|---|---|
-| O1 | Gemini judges overloaded (503) | Retry at other times; consider Gemini Batch API or a local Ollama judge as fallback; decide before full grading |
+| O1 | Gemini judges overloaded (503) | Interim: local `qwen3:14b` (D11). Final: AI Studio with subscription Cloud credits or Google Cloud; optionally `grade --batch` (Batch API, 50% cheaper) |
 | O2 | Qwen3 speed with thinking off unknown | Re-run probe for `qwen3:8b` and `qwen3:14b` |
 | O3 | Public-set-only scores of proprietary (and newly added open-weight) models | Read off the Kaggle leaderboard in a browser, note date of access |
 | O4 | Exposé statement on public-set numbers in Cheng et al. is wrong | Correct in paper (Section 6 above) |

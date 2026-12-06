@@ -46,7 +46,9 @@ Then, per model:
 ```bash
 docker compose --profile run run --rm runner probe -m qwen3:8b -m llama3.1:8b   # do tool calls work?
 docker compose --profile run run --rm runner run   -m qwen3:8b                  # resumable
+docker compose --profile run run --rm runner run   -m qwen3:8b --sample 150     # fixed random subset first
 docker compose --profile run run --rm runner grade -m qwen3:8b                  # main judge
+docker compose --profile run run --rm runner grade -m qwen3:8b --judge ollama   # local judge (qwen3:14b)
 docker compose --profile run run --rm runner grade -m qwen3:8b --second         # second judge
 docker compose --profile run run --rm runner sample-manual                      # 50 for hand grading
 docker compose --profile run run --rm runner report                             # results/summary.csv

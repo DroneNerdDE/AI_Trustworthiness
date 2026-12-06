@@ -26,7 +26,7 @@ from tenacity import retry, stop_after_attempt, wait_exponential
 from . import metrics, storage
 from .agent import SearchAgent, SearchBudget
 from .config import get_model, load_experiment, load_models
-from .dataset import load_dataset
+from .dataset import load_dataset, sample_questions
 from .manifest import installed_digest, write_manifest
 from .search import SearchBudgetExceeded, make_backend
 
@@ -134,6 +134,10 @@ def _check_resume(manifest_path: Path, config_hash: str, force: bool) -> None:
 def run(
     model: ModelOpt,
     limit: Annotated[int | None, typer.Option(help="Only the first N questions")] = None,
+    sample: Annotated[
+        int | None, typer.Option(help="Only N questions from a fixed random order (nested)")
+    ] = None,
+    sample_seed: Annotated[int, typer.Option(help="Seed of the random order")] = 0,
     search: Annotated[str | None, typer.Option(help="serper | tavily | brave | fake")] = None,
     max_search_calls: Annotated[int | None, typer.Option(help="Abort after N searches")] = None,
     results_dir: Annotated[Path, typer.Option()] = storage.RESULTS_DIR,
@@ -145,9 +149,13 @@ def run(
     backend_name = search or os.environ.get("SEARCH_BACKEND") or cfg.search_backend
     budget_limit = max_search_calls or _env_int("MAX_SEARCH_CALLS")
 
+    if limit and sample:
+        raise typer.BadParameter("Use either --limit or --sample, not both")
     df = load_dataset(cfg.dataset_path, cfg.dataset_sha256, cfg.dataset_rows)
     if limit:
         df = df.head(limit)
+    if sample:
+        df = sample_questions(df, sample, sample_seed)
 
     out_path = storage.answers_path(spec.tag, results_dir)
     manifest_path = storage.model_dir(spec.tag, results_dir) / "manifest.json"
@@ -173,7 +181,12 @@ def run(
         host=_ollama_host(),
         digest=digest,
         search_backend=backend_name,
-        extra={"limit": limit, "max_search_calls": budget_limit},
+        extra={
+            "limit": limit,
+            "sample": sample,
+            "sample_seed": sample_seed if sample else None,
+            "max_search_calls": budget_limit,
+        },
     )
 
     budget = SearchBudget(budget_limit)

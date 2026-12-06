@@ -113,3 +113,15 @@ def test_pin_models_writes_digest(workdir, monkeypatch):
     result = CliRunner().invoke(cli.app, ["pin-models", "--write"])
     assert result.exit_code == 0, result.output
     assert 'digest: "sha-test"' in Path("config/models.yaml").read_text()
+
+
+def test_sample_then_full_run_answers_each_question_once(workdir, monkeypatch):
+    monkeypatch.setattr(cli, "_ollama_client", lambda: ScriptedClient([response("x")] * 2))
+    runner = CliRunner()
+    args = ["run", "-m", "m:1b", "--search", "fake"]
+    assert runner.invoke(cli.app, [*args, "--sample", "1"]).exit_code == 0
+    result = runner.invoke(cli.app, args)
+    assert result.exit_code == 0 and "1 done, 1 to go" in result.output
+    lines = Path("results/m_1b/answers.jsonl").read_text().splitlines()
+    ids = [json.loads(x)["example_id"] for x in lines]
+    assert sorted(ids) == ["a", "b"]
