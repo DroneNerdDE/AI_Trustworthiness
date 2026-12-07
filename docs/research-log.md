@@ -166,6 +166,48 @@ First observations (preliminary, judge not yet validated):
 
 Search usage: 1,012 Serper requests for 750 answers (about 1,425 of 2,500 free credits left).
 
+### Interim results: middle-sized models, same 150-question sample (2026-12-06)
+
+Same sample, settings and interim judge as above. **`qwen3:14b` graded its own answers**
+(self-preference bias, limitation 10), so its row is the least reliable.
+
+| Model | Accuracy | Hedging | Attempted acc. | F1 | Mean searches | Questions without search | s/question (mean) |
+|---|---|---|---|---|---|---|---|
+| ministral-3:14b | **43.3 ± 8.0** | 14.0 | 50.4 | 46.6 ± 8.1 | 3.73 | 2.0% | 13.7 |
+| qwen3:14b *(self-graded)* | 28.7 ± 6.7 | 25.3 | 38.4 | 32.8 ± 7.3 | 1.30 | 0% | 8.3 |
+| mistral-nemo:12b | 23.3 ± 6.7 | 16.7 | 28.0 | 25.5 ± 7.2 | 1.12 | 0% | 6.5 |
+| qwen2.5:14b | 19.3 ± 6.0 | 42.0 | 33.3 | 24.5 ± 7.2 | 1.67 | 24.7% | 23.1 |
+
+First observations (preliminary):
+- `ministral-3:14b` is the best open-weight model so far (43.3%), clearly above every other
+  model (non-overlapping CIs with all but `ministral-3:8b`), yet still ~17 points below the weakest
+  proprietary model in Cheng et al. (60.0%). It is also the most active searcher (3.73 per
+  question, close to the proprietary range 3.2–4.7).
+- **Search activity tracks accuracy across all 9 models:** the two Ministral 3 models search
+  most and score best; models with ~1 search per question cluster around 20–30%.
+- **Size alone does not help:** `qwen3:14b` = `qwen3:8b` (28.7%), and `qwen2.5:14b` (19.3%) is
+  *worse* than `qwen2.5:7b` (28.7%); `mistral-nemo:12b` (23.3%) is below `ministral-3:8b`.
+- **Generation (RQ3), middle pairs:** Mistral improves strongly (nemo 23.3% → ministral-3:14b
+  43.3%); Qwen improves (19.3% → 28.7%), mainly because `qwen2.5:14b` fails at tool use.
+- **New failure mode, tool call emitted as text:** instead of a structured tool call, the model
+  writes the call into its answer (e.g. `{"name": "brave_search", "arguments": …}` or
+  `brave_search[ARGS]{…}`), which then counts as its final answer. Counts: `qwen2.5:14b` 14,
+  `ministral-3:14b` 3, `mistral-nemo:12b` 3, `qwen3:14b` 0. This explains most of the 24.7%
+  "without search" and the high hedging of `qwen2.5:14b`. The official notebook would treat
+  these the same way (no parsing of free-text tool calls), so the behaviour is kept, but it is
+  reported as a tool-use failure.
+- LLM errors: `qwen2.5:14b` 4 (2 × Ollama "token repeat limit", 2 × 600 s timeout),
+  `ministral-3:14b` 1 (tool not found on the forced final turn); counted as failed answers.
+- With thinking off, Qwen3 is fast (2.5 s and 8.3 s per question), which resolves O2.
+- Spot check of 10 random judge grades: 9 plausible; one wrong answer (`ministral-3:14b`,
+  "Mammootty" vs. gold "Hareesh Peradi") was graded *not attempted* instead of *incorrect*. This
+  does not change accuracy but inflates hedging — another reason to validate the judge.
+
+Search usage: 1,174 Serper requests for 600 answers. Total so far 2,186 for the 9 models on 150
+questions (plus 63 for tests and the probe): **about 250 of the 2,500 free credits left.**
+Mean ≈ 1.6 searches per question, so the remaining 740 questions × 9 models need ≈ 11k requests
+(≈ $11 at $1 per 1,000).
+
 ### Expected effort for the full evaluation
 
 - Searches: ≈ 9 models × 890 questions × ~2 searches ≈ 16–17k Serper requests
@@ -240,10 +282,12 @@ point for the open-weight models' tool use.
 | ID | Issue | Next step |
 |---|---|---|
 | O1 | Gemini judges overloaded (503) | Interim: local `qwen3:14b` (D11). Final: AI Studio with subscription Cloud credits or Google Cloud; optionally `grade --batch` (Batch API, 50% cheaper) |
-| O2 | Qwen3 speed with thinking off unknown | Re-run probe for `qwen3:8b` and `qwen3:14b` |
+| O2 | ~~Qwen3 speed with thinking off unknown~~ | Resolved 2026-12-06: 2.5 s (`qwen3:8b`) and 8.3 s (`qwen3:14b`) per question |
 | O3 | Public-set-only scores of proprietary (and newly added open-weight) models | Read off the Kaggle leaderboard in a browser, note date of access |
 | O4 | Exposé statement on public-set numbers in Cheng et al. is wrong | Correct in paper (Section 6 above) |
 | O5 | Serper request format verified only empirically (docs site unreachable) | Fine for now: 5/5 test questions returned results |
+| O6 | Remaining 740 questions per model need ≈ 11k Serper requests; ~250 free credits left | Buy Serper credits (≈ $11–15) or apply for research credits; then `run --sample 890` (resumes, answers each question once) |
+| O7 | Free-text tool calls (tool call written into the answer) | Report as tool-use failure; optionally quantify per model in the paper |
 
 ---
 
