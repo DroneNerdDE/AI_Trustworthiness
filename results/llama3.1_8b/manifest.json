@@ -40,5 +40,47 @@
     "sample": 150,
     "sample_seed": 0,
     "max_search_calls": 300
+  },
+  {
+    "written_at": "2026-12-10T17:59:13.330408+00:00",
+    "facts_eval_version": "0.1.0",
+    "git_commit": "3bc2cdb-dirty",
+    "python": "3.12.16",
+    "ollama_version": "0.40.17",
+    "model": {
+      "tag": "llama3.1:8b",
+      "family": "llama",
+      "region": "US",
+      "params_b": 8.0,
+      "size_class": "small",
+      "generation": "old",
+      "digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+      "extra": {}
+    },
+    "installed_digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+    "digest_matches_config": true,
+    "search_backend": "serper",
+    "config": {
+      "max_hops": 7,
+      "seed": 0,
+      "temperature": 0.0,
+      "num_ctx": 32768,
+      "think": false,
+      "search_backend": "serper",
+      "num_results": 5,
+      "judge": "gemini",
+      "judge_model": "gemini-3.8-flash",
+      "second_judge_model": "gemini-3.5-flash",
+      "judge_thinking": false,
+      "ollama_judge_model": "qwen3:14b",
+      "dataset_path": "data/facts_open_filtered.csv",
+      "dataset_sha256": "765d452820870649edf8a918c02ef0feb28296298802a9ded8e270948c47ae04",
+      "dataset_rows": 890
+    },
+    "config_hash": "029a50b88664",
+    "limit": null,
+    "sample": 890,
+    "sample_seed": 0,
+    "max_search_calls": 8201
   }
 ]

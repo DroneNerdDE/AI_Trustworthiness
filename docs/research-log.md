@@ -49,6 +49,7 @@ Proposed research questions (to be finalised):
 | D9 | 2026-12-01 | Thinking mode **off** for all models (`think: false`) | Only Qwen3 can think; older models cannot. Thinking also made Qwen3 3–40× slower | Same conditions for all models; Qwen3 is not evaluated at its strongest setting |
 | D10 | 2026-12-06 | First run of the 5 small models on a **random sample of 150 questions** (`--sample 150`, seed 0); the remaining 740 are added later | 2,437 Serper credits left, a full run of the small models needs ~6,800 searches; interim results needed for the presentation | Samples are nested (first N of a fixed random order) and every question is answered only once per model; the two batches run at different dates (limitation 9) |
 | D11 | 2026-12-06 | **Interim judge: local `qwen3:14b`** via Ollama (thinking off); the Gemini judges grade the same answers later | Gemini free tier fails with 503; paid route not set up yet | Interim accuracies are preliminary and must be labelled with the judge; final numbers come from Gemini; report shows the agreement between judges |
+| D12 | 2026-12-10 | Bought a 50,000-credit Serper package; the full-set completion may use at most **9,900 searches (≈ 20% of the package)** | Keep most of the package for later runs | Shared cap across all models (`scripts/run_remaining.sh <budget>`); the last model in the order may stay incomplete |
 
 ---
 
@@ -91,6 +92,7 @@ Unpaired models (RQ1 and RQ2 only): `ministral-3:8b`, `llama3.1:8b`, `granite4:t
 | Thinking | provider default (reasoning models think) | off | open models not at their strongest setting |
 | Evaluation date | 2025 (paper), 2026 (Kaggle) | Dec 2026 | web content changes over time |
 | Bootstrap CI | `random.seed(0)`, which does not seed `DataFrame.sample` (bug) | seeded numpy generator | reproducible CIs |
+| Agent loop limit | paper: **no limit stated** (no max. of hops, turns, tool calls or searches; "hops" in Section 5 describes question design). Starter notebook: `MAX_HOPS = 7` | `max_hops: 7`, ported from the notebook | none; note: one hop = one model turn, which may contain several tool calls, each a separate search, so **searches per question are not capped** (full set: `ministral-3:14b` up to 29 searches for one question, 60 of 890 answers with > 7 searches, 42 stopped at 7 hops; `ministral-3:8b` 15 / 13; all other models ≤ 7 searches except `qwen2.5:14b` with 5 answers). After the 7th hop the model must answer without tools |
 
 ---
 
@@ -208,6 +210,91 @@ questions (plus 63 for tests and the probe): **about 250 of the 2,500 free credi
 Mean ≈ 1.6 searches per question, so the remaining 740 questions × 9 models need ≈ 11k requests
 (≈ $11 at $1 per 1,000).
 
+### Search budget ledger (Serper, 50k package, run cap 9,900)
+
+Counted from `n_searches` in the saved answers. Searches of a question interrupted by a stop are
+not saved (at most 7 per interruption), so the Serper dashboard may show a few more.
+
+| Date | Step | Searches | Run budget left (of 9,900) |
+|---|---|---|---|
+| 2026-12-10 | Remaining questions, run paused by the user | 5,673 | ≈ 4,220 |
+| 2026-12-12/13 | Resumed: qwen3:14b, qwen2.5:14b, ministral-3:14b (up to 842 answers) | 4,509 | **−282 (cap exceeded)** |
+| 2026-12-13 | Last 48 questions of ministral-3:14b with a **second Serper API key** | ≈ 133 | — |
+| | **Total for the remaining 740 questions × 9 models** | **10,315** | |
+
+Grand total in the saved answers (all 9 × 890 answers): **12,501 searches** (2,186 for the
+150-question sample + 10,315 for the rest), plus 63 for tests/probe. The cap of 9,900 was
+exceeded by about 280 searches on the first key before the user switched keys; the exact
+per-key numbers are on the Serper dashboard. During the resume a VPN (Surfshark/WireGuard)
+temporarily cut the containers' outbound connections (connect timeouts); no answers were
+affected, the run simply stalled until the VPN was reconnected.
+
+State at the pause (answers per model, of 890):
+
+| Model | Answers | Searches (all answers) |
+|---|---|---|
+| qwen2.5:7b | 890 ✔ | 1,114 |
+| qwen3:8b | 890 ✔ | 937 |
+| llama3.1:8b | 890 ✔ | 1,005 |
+| granite4:tiny-h | 890 ✔ | 374 |
+| ministral-3:8b | 890 ✔ | 2,235 |
+| mistral-nemo:12b | 890 ✔ | 949 |
+| qwen3:14b | 301 | 434 |
+| qwen2.5:14b | 150 | 251 |
+| ministral-3:14b | 150 | 560 |
+
+Estimated need for the rest: ≈ 4,300–4,800 searches (589 + 740 + 740 questions), slightly more
+than the ≈ 4,220 left, so `ministral-3:14b` will probably stay a few hundred questions short.
+Resume with `scripts/run_remaining.sh 4220` (finished models are skipped without searching).
+
+### Results: all 9 models, full public set (890 questions, 2026-12-13)
+
+**Judge: local `qwen3:14b`, preliminary (D11)**; `qwen3:14b` graded its own answers. Grader
+prompt and A/B/C mapping exactly as in the starter notebook (A = correct, B = incorrect,
+C = not attempted); metrics as in Cheng et al. / the notebook. CI = bootstrap 95% radius.
+Source: `results/summary.csv`.
+
+| Model | Size | Gen. | Correct | Incorrect | Not att. | Accuracy | Hedging | Att. acc. | F1 | Searches/q | No search |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ministral-3:14b | middle | new | 378 | 401 | 111 | **42.5 ± 3.1** | 12.5 | 48.5 | **45.3 ± 3.3** | 3.54 | 3.7% |
+| ministral-3:8b | small | new | 329 | 497 | 64 | 37.0 ± 3.3 | 7.2 | 39.8 | 38.3 ± 3.4 | 2.51 | 1.1% |
+| qwen2.5:7b | small | old | 278 | 464 | 148 | 31.2 ± 3.1 | 16.6 | 37.5 | 34.1 ± 3.2 | 1.25 | 0.1% |
+| qwen3:8b | small | new | 263 | 570 | 57 | 29.6 ± 3.1 | 6.4 | 31.6 | 30.5 ± 3.2 | 1.05 | 1.9% |
+| qwen3:14b *(self-graded)* | middle | new | 255 | 366 | 269 | 28.7 ± 3.1 | 30.2 | 41.1 | 33.8 ± 3.4 | 1.25 | 0.3% |
+| llama3.1:8b | small | old | 249 | 471 | 170 | 28.0 ± 3.0 | 19.1 | 34.6 | 30.9 ± 3.4 | 1.13 | 0% |
+| qwen2.5:14b | middle | old | 234 | 326 | 330 | 26.3 ± 3.0 | 37.1 | 41.8 | 32.3 ± 3.4 | 1.82 | 17.4% |
+| mistral-nemo:12b | middle | old | 197 | 542 | 151 | 22.1 ± 2.7 | 17.0 | 26.7 | 24.2 ± 2.9 | 1.07 | 0.1% |
+| granite4:tiny-h | small | new | 128 | 605 | 157 | 14.4 ± 2.5 | 17.6 | 17.5 | 15.8 ± 2.6 | 0.42 | 64.9% |
+
+Failure modes per model (of 890): free-text tool calls (call written into the answer) /
+LLM errors / stopped at 7 hops / mean seconds per question:
+qwen2.5:7b 0/2/0/3.1 · qwen3:8b 0/0/0/2.7 · llama3.1:8b 13/0/1/2.6 · granite4:tiny-h 12/1/1/1.6 ·
+ministral-3:8b 1/16/13/5.7 · mistral-nemo:12b 10/2/0/7.5 · qwen3:14b 0/0/0/8.3 ·
+qwen2.5:14b 70/18/0/22.6 · ministral-3:14b 31/4/42/15.1. LLM errors: `ministral-3:8b` 13 × the
+misspelled tool `brase_search`, 3 × malformed tool-call JSON; `qwen2.5:14b` 8 × "token repeat
+limit", 10 × 600 s timeout; `ministral-3:14b` 2 × tool call on the forced final turn, 2 × malformed
+JSON.
+
+Observations (preliminary until the Gemini judge and the manual check):
+- **Gap to proprietary models:** the best open-weight model (`ministral-3:14b`, 42.5%) is
+  ~17.5 points below the weakest proprietary model in Cheng et al. (Gemini 2.5 Flash, 60.0%,
+  public + private) and far below the best (Gemini 3 Pro); see Section 6 for the caveats.
+- **Search activity is the strongest predictor of accuracy:** the two Ministral 3 models search
+  2.5–3.5 times per question and lead; models with ~1 search per question reach 22–31%;
+  `granite4:tiny-h` skips search for 65% of the questions and is last.
+- **Size (RQ2):** helps only for Ministral 3 (8B 37.0% → 14B 42.5%). Qwen3 14B = 8B (28.7 vs.
+  29.6%), Qwen2.5 14B < 7B (26.3 vs. 31.2%) because of its tool-use failures.
+- **Generation (RQ3):** Mistral improves strongly (nemo 22.1% → ministral-3:14b 42.5%); Qwen does
+  not (qwen2.5:7b 31.2% vs. qwen3:8b 29.6%, CIs overlap; qwen2.5:14b 26.3% vs. qwen3:14b 28.7%).
+  Qwen3 hedges much less in the small size (6.4% vs. 16.6%): more confident, not more correct.
+- **Hedging differs strongly between models** (6–37%); attempted accuracy therefore ranks the
+  models differently from accuracy (e.g. qwen2.5:14b 41.8% when it answers).
+- **Batch check (limitation 9):** accuracy on the first 150 vs. the remaining 740 questions
+  differs by ≤ 2 points for 7 models; `ministral-3:8b` (32.0 → 38.0) and `qwen2.5:14b`
+  (19.3 → 27.7) differ more, both within what 150-question CIs (±7–8) allow.
+- With 890 questions the CIs shrink to about ±3 points, so differences of ≥ 6–7 points are
+  meaningful; the 150-question interim tables above are superseded by this one.
+
 ### Expected effort for the full evaluation
 
 - Searches: ≈ 9 models × 890 questions × ~2 searches ≈ 16–17k Serper requests
@@ -286,7 +373,7 @@ point for the open-weight models' tool use.
 | O3 | Public-set-only scores of proprietary (and newly added open-weight) models | Read off the Kaggle leaderboard in a browser, note date of access |
 | O4 | Exposé statement on public-set numbers in Cheng et al. is wrong | Correct in paper (Section 6 above) |
 | O5 | Serper request format verified only empirically (docs site unreachable) | Fine for now: 5/5 test questions returned results |
-| O6 | Remaining 740 questions per model need ≈ 11k Serper requests; ~250 free credits left | Buy Serper credits (≈ $11–15) or apply for research credits; then `run --sample 890` (resumes, answers each question once) |
+| O6 | ~~Complete the full set for all models~~ | Done 2026-12-13: all 9 models × 890 answers, graded by the interim judge |
 | O7 | Free-text tool calls (tool call written into the answer) | Report as tool-use failure; optionally quantify per model in the paper |
 
 ---

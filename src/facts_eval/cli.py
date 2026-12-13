@@ -423,7 +423,19 @@ def report(
     out.parent.mkdir(parents=True, exist_ok=True)
     summary.to_csv(out, index=False)
     pct = ["accuracy", "accuracy_ci", "hedging_rate", "attempted_accuracy", "f1", "f1_ci"]
-    shown = summary[["model", "judge", "n", *pct, "mean_searches", "no_search_rate"]].copy()
+    shown = summary[
+        [
+            "model",
+            "judge",
+            "n",
+            "correct",
+            "incorrect",
+            "not_attempted",
+            *pct,
+            "mean_searches",
+            "no_search_rate",
+        ]
+    ].copy()
     shown[pct] = (shown[pct] * 100).round(1)
     typer.echo(shown.to_string(index=False))
     typer.echo(f"\nTotal search calls: {int(summary['total_searches'].sum())}  -> {out}")
