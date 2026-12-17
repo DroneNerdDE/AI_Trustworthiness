@@ -19,3 +19,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .ipynb_checkpoints/
+
+# Batch grading requests contain the dataset's questions and gold answers
+results/batches/*/requests-*.jsonl

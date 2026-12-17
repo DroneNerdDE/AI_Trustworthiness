@@ -338,6 +338,68 @@ def grade(
                     typer.echo(f"  {i}/{len(futures)} graded, {errors} judge errors")
 
 
+def _make_batch_backend(judge_model: str):
+    from .batch import GeminiBatchBackend
+
+    api_key = os.environ.get("GOOGLE_API_KEY", "")
+    if not api_key:
+        raise typer.BadParameter(
+            "GOOGLE_API_KEY is required for the Gemini judge (set it in .env)."
+        )
+    return GeminiBatchBackend(judge_model, api_key)
+
+
+@app.command("grade-batch")
+def grade_batch(
+    model: Annotated[list[str] | None, typer.Option("--model", "-m")] = None,
+    all_models: Annotated[
+        bool, typer.Option("--all", help="Every model with an answers.jsonl")
+    ] = False,
+    judge_model: Annotated[str | None, typer.Option(help="Gemini model")] = None,
+    second: Annotated[bool, typer.Option(help="Use second_judge_model from the config")] = False,
+    wait: Annotated[
+        bool, typer.Option(help="Keep running until all grades are in (--no-wait: one step)")
+    ] = True,
+    poll_seconds: Annotated[int, typer.Option(help="Seconds between status checks")] = 120,
+    max_enqueued_tokens: Annotated[
+        int, typer.Option(help="Batch queue limit of your tier (Tier 1, 3.8 Flash: 3M)")
+    ] = 2_700_000,
+    results_dir: Annotated[Path, typer.Option()] = storage.RESULTS_DIR,
+) -> None:
+    """Grade stored answers with the Gemini Batch API (50% price, resumable).
+
+    Same prompt and settings as `grade --judge gemini`, written to the same grades files.
+    Safe to stop and rerun: job state lives in results/batches/<judge>/state.json.
+    """
+    from .batch import BatchGrader, gold_lookup
+
+    cfg = load_experiment()
+    judge_model = cfg.second_judge_model if second else (judge_model or cfg.judge_model)
+    if all_models:
+        tags = [
+            json.loads(p.read_text().splitlines()[0])["model"]
+            for p in sorted(results_dir.glob("*/answers.jsonl"))
+            if p.parent.name != "probe" and p.stat().st_size > 0
+        ]
+    else:
+        tags = list(model or [])
+    if not tags:
+        raise typer.BadParameter("Pass --model TAG (repeatable) or --all")
+    df = load_dataset(cfg.dataset_path, cfg.dataset_sha256, cfg.dataset_rows)
+    grader = BatchGrader(
+        backend=_make_batch_backend(judge_model),
+        judge_name=f"gemini/{judge_model}",
+        thinking=cfg.judge_thinking,
+        tags=tags,
+        gold=gold_lookup(df[["example_id", "problem", "gold answer"]].itertuples(index=False)),
+        results_dir=results_dir,
+        max_enqueued_tokens=max_enqueued_tokens,
+        echo=typer.echo,
+    )
+    typer.echo(f"Judge gemini/{judge_model} (batch) for {len(tags)} model(s): {', '.join(tags)}")
+    grader.run(wait=wait, poll_seconds=poll_seconds)
+
+
 def _load_graded(results_dir: Path, judge_name: str | None) -> pd.DataFrame:
     """All answers joined with their grades, one row per (model, example_id, judge)."""
     frames = []
