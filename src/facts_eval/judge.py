@@ -70,7 +70,7 @@ class _BaseJudge:
 
 class GeminiJudge(_BaseJudge):
     def __init__(
-        self, model: str = "gemini-3.8-flash", api_key: str | None = None, thinking: bool = False
+        self, model: str = "gemini-3.5-flash", api_key: str | None = None, thinking: bool = False
     ):
         from google import genai
         from google.genai import types

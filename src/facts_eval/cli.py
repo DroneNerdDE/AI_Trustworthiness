@@ -362,7 +362,7 @@ def grade_batch(
     ] = True,
     poll_seconds: Annotated[int, typer.Option(help="Seconds between status checks")] = 120,
     max_enqueued_tokens: Annotated[
-        int, typer.Option(help="Batch queue limit of your tier (Tier 1, 3.8 Flash: 3M)")
+        int, typer.Option(help="Batch queue limit of your tier (Tier 1: 3M per model)")
     ] = 2_700_000,
     results_dir: Annotated[Path, typer.Option()] = storage.RESULTS_DIR,
 ) -> None:

@@ -96,7 +96,7 @@ Deliberate differences, all in `config/experiment.yaml`:
 | `temperature` | provider default | `0.0` for all models | identical settings, reproducibility |
 | `num_ctx` | n/a | `32768` for all models | Ollama's default context would silently truncate search results |
 | Thinking | provider default | off for all models | only Qwen3 can think; same conditions for old and new models |
-| Judge | Gemini 2.0 Flash | Gemini 3.8 Flash, plus Gemini 3.5 Flash as second judge; temp 0, thinking off | 2.0 and 2.5 Flash are no longer available to new API users; two judges show how much the judge matters |
+| Judge | Gemini 2.0 Flash | Gemini 3.5 Flash, plus Gemini 3.8 Flash as second judge; temp 0, thinking off | 2.0 and 2.5 Flash are no longer available to new API users; two judges show how much the judge matters |
 | Judge errors | silently graded "C" | still "C", but `judge_error` recorded; `grade --retry-errors` | errors must not look like hedging |
 | Bootstrap CI | `random.seed(0)` (does **not** seed `DataFrame.sample`) | seeded `numpy` generator | reproducible CIs |
 | Search | Brave | Serper (Google results) by default; Tavily and Brave selectable | no Brave access for this project; see [Search backends](#search-backends) |
@@ -114,7 +114,7 @@ Needs a paid (Tier 1) `GOOGLE_API_KEY`.
 fe grade-batch --all                    # all 9 models with the main judge, runs until done
 fe grade-batch --all --second           # same with the second judge
 fe grade-batch --all --no-wait          # one step: collect finished jobs, submit, exit
-fe report --judge gemini/gemini-3.8-flash
+fe report --judge gemini/gemini-3.5-flash --out results/summary.gemini_gemini-3.5-flash.csv
 ```
 
 - **Queue limit.** Tier 1 allows 3M queued tokens per model across all active jobs (Dec 2026).
@@ -127,8 +127,12 @@ fe report --judge gemini/gemini-3.8-flash
 - **Errors.** Failed requests are recorded as `judge_error` (grade "C", like `grade`) and
   resubmitted up to 3 times. If every request of a new job fails, the command stops and prints the
   first error instead of retrying.
-- **Cost.** About 13M input tokens and one output token per grade: about $5 with Gemini 3.8
-  Flash batch prices of Dec 2026 ($0.375 per 1M input tokens; prices double from 2027).
+- **Cost.** About 12M input tokens per judge (measured 2026-12-17) and one output token per
+  grade: about $5 with Gemini 3.8 Flash batch prices of Dec 2026 ($0.375 per 1M input tokens;
+  prices double from 2027). 3.8 Flash also bills ~100 thinking tokens per grade, because it
+  ignores `thinking_budget: 0` in batch mode.
+- **Prepaid credits.** If the AI Studio credits run out, submitting fails with
+  `402 RESOURCE_EXHAUSTED` and the command stops; top up and rerun it to continue.
 - **Switching.** `grade` and `grade-batch` skip answers that already have a valid grade from the
   same judge, so you can switch between them at any time (stop `grade-batch` first and let its
   active jobs finish or expire, otherwise both may grade the same answers).
@@ -249,8 +253,8 @@ results/                                           answers, grades, manifests, s
 
 1. The search backend differs from the leaderboard (Brave), which limits comparability with the
    proprietary models (RQ1); Google results via Serper have shorter snippets than Brave's.
-2. The official judge (Gemini 2.0 Flash) is no longer available; Gemini 3.8 Flash judges instead,
-   checked against a second judge and 50 manually graded answers.
+2. The official judge (Gemini 2.0 Flash) is no longer available; Gemini 3.5 Flash judges instead,
+   checked against a second judge (Gemini 3.8 Flash) and 50 manually graded answers.
 3. Cheng et al. (2025) average public and private sets; this study uses only the public set.
    Public-set-only proprietary scores come from the Kaggle leaderboard.
 4. Thinking is off and Ollama builds are quantised (usually Q4_K_M): the open models are not

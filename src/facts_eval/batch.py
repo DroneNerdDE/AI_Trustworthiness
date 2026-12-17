@@ -5,8 +5,8 @@ thinking off, no tools (grading only compares an answer with its gold answer, so
 grounding). Grades are written to the same `grades.<judge>.jsonl` files with the same judge
 name, so `report` treats them exactly like grades from `grade`.
 
-The Batch API limits the tokens queued across all active jobs of a model (Tier 1, Gemini 3.8
-Flash: 3M, Dec 2026). The full set needs roughly 13M input tokens, so the work is split into
+The Batch API limits the tokens queued across all active jobs of a model (Tier 1: 3M for
+Gemini 3.5 and 3.8 Flash, Dec 2026). The full set needs roughly 13M input tokens, so the work is split into
 jobs that each stay under the limit and new jobs are submitted as earlier ones finish.
 
 State (job names and which answers each job holds) is kept in

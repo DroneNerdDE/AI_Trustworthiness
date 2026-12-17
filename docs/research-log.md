@@ -51,6 +51,7 @@ Proposed research questions (to be finalised):
 | D11 | 2026-12-06 | **Interim judge: local `qwen3:14b`** via Ollama (thinking off); the Gemini judges grade the same answers later | Gemini free tier fails with 503; paid route not set up yet | Interim accuracies are preliminary and must be labelled with the judge; final numbers come from Gemini; report shows the agreement between judges |
 | D12 | 2026-12-10 | Bought a 50,000-credit Serper package; the full-set completion may use at most **9,900 searches (≈ 20% of the package)** | Keep most of the package for later runs | Shared cap across all models (`scripts/run_remaining.sh <budget>`); the last model in the order may stay incomplete |
 | D13 | 2026-12-17 | Final grading of all 9 × 890 answers by **both Gemini judges through the Batch API** (`grade-batch`, paid Tier 1 key, AI Studio prepaid credits) | 50% of the normal price; the 503 overload of 2026-12-01 no longer occurs (single calls 1.3–1.7 s) | Same prompt and settings as `grade`; `batch_job` recorded per grade; interim `qwen3:14b` grades are kept for judge agreement |
+| D14 | 2026-12-17 | **Main judge switched to `gemini-3.5-flash`**; `gemini-3.8-flash` becomes the second judge (supersedes the order in D5) | 3.8 Flash ignores `thinking_budget: 0` in batch mode (82.8% of grades with thinking); 3.5 Flash really grades without thinking, like the official non-thinking Gemini 2.0 Flash. Both judges agree on 96.5% (κ 0.938), accuracies differ by ≤ 0.3 pp | Main results use 3.5 Flash; 3.8 Flash reported as robustness check; closes O8 |
 
 ---
 
@@ -77,7 +78,7 @@ Unpaired models (RQ1 and RQ2 only): `ministral-3:8b`, `llama3.1:8b`, `granite4:t
 | Results per query | 5 | starter notebook (not specified in the paper) |
 | Search | Serper, Google organic results only (no answer box / knowledge graph) | D6 |
 | Generation | temperature 0, seed 0, `num_ctx` 32768, thinking off | D4, D9 |
-| Judge | `gemini-3.8-flash` (main), `gemini-3.5-flash` (second), temperature 0, thinking off (`thinking_budget: 0`; ignored by 3.8 Flash in batch mode, see limitation 11), Gemini Batch API | D5, D13 |
+| Judge | `gemini-3.5-flash` (main), `gemini-3.8-flash` (second), temperature 0, thinking off (`thinking_budget: 0`; ignored by 3.8 Flash in batch mode, see limitation 11), Gemini Batch API | D5, D13, D14 |
 | Metrics | accuracy, hedging rate, attempted accuracy, F1, bootstrap 95% CI (seeded) | Cheng et al. (2025), notebook |
 
 ---
@@ -88,7 +89,7 @@ Unpaired models (RQ1 and RQ2 only): `ministral-3:8b`, `llama3.1:8b`, `granite4:t
 |---|---|---|---|
 | Models | proprietary APIs | open-weight, ≤ 16B, quantised (Q4) | quantisation may lower scores slightly |
 | Search engine | Brave Search API | Serper (Google results) | different index and ranking; Google snippets are shorter than Brave's description + extra snippets |
-| Judge | Gemini 2.0 Flash | Gemini 3.8 Flash (+ 3.5 Flash) | different judge; quantified via judge agreement and manual grading |
+| Judge | Gemini 2.0 Flash | Gemini 3.5 Flash (+ 3.8 Flash) | different judge; quantified via judge agreement and manual grading |
 | Temperature | provider default | 0 | more deterministic |
 | Thinking | provider default (reasoning models think) | off | open models not at their strongest setting |
 | Evaluation date | 2025 (paper), 2026 (Kaggle) | Dec 2026 | web content changes over time |
@@ -150,10 +151,10 @@ minutes rather than the promised 24 h; 3.5 Flash had 4 of 5 jobs collected after
 errors, 0 duplicates, 0 resubmissions. Usage per judge: 11,985,107 input tokens in 5 jobs;
 output 8,010 tokens (3.5 Flash, exactly one per grade) vs. 802,068 (3.8 Flash, incl. thinking).
 
-**Problem 1: prepaid credits depleted.** After 3 jobs of the main judge (4,844 / 8,010 grades),
+**Problem 1: prepaid credits depleted.** After 3 jobs of `gemini-3.8-flash` (then the main judge; 4,844 / 8,010 grades),
 submitting job 4 failed with `402 RESOURCE_EXHAUSTED` ("Your prepayment credits are depleted").
 The command stopped; collected grades and the job state (`results/batches/<judge>/state.json`)
-were intact. The second judge's last job had already been submitted and kept running. After the
+were intact. The `gemini-3.5-flash` run's last job had already been submitted and kept running. After the
 credits were topped up, `grade-batch --all` resumed at 17:33 UTC with job 4 and only the
 3,166 missing answers; nothing was graded twice. Lesson: top up before a run; the cost
 estimate in the README (~13M input tokens per judge) was confirmed (~2.42M per 1,600 grades).
@@ -164,8 +165,8 @@ estimate in the README (~13M input tokens per judge) was confirmed (~2.42M per 1
 grades); only 1,375 have none. `gemini-3.5-flash` with the same request reports 0 thinking tokens (exactly 1 output token
 per grade). The answer is still a single letter in every case. The synchronous test call of 3.8
 Flash showed no thinking, so the budget is apparently not honoured in batch mode (or 3.8 Flash
-decides per request). Consequence: the main judge is not strictly a non-thinking judge as
-intended (D5) — see limitation 11 and O8. Costs are negligible (~160k extra output tokens per
+decides per request). Consequence: 3.8 Flash is not a non-thinking judge as intended (D5),
+so 3.5 Flash became the main judge (D14); see limitation 11. Costs are negligible (~160k extra output tokens per
 job).
 
 **Quality of the grades.** 0 judge errors, 0 failed requests; every `judge_raw` is exactly one
@@ -188,25 +189,26 @@ per model between the two judges.
 
 ### Results: all 9 models, full public set, Gemini judges (2026-12-17)
 
-Main judge `gemini-3.8-flash` (Batch API, see limitation 11); second judge `gemini-3.5-flash` in
-brackets. CI = bootstrap 95% radius. Files: `results/summary.gemini_gemini-3.8-flash.csv`,
-`results/summary.gemini_gemini-3.5-flash.csv`. These replace the interim `qwen3:14b` numbers.
+Main judge `gemini-3.5-flash` (D14); second judge `gemini-3.8-flash` in brackets. Batch API,
+thinking off. CI = bootstrap 95% radius. Files: `results/summary.gemini_gemini-3.5-flash.csv`,
+`results/summary.gemini_gemini-3.8-flash.csv`. These replace the interim `qwen3:14b` numbers.
 
 | Model | Correct | Incorrect | Not att. | Accuracy | Hedging | F1 |
 |---|---|---|---|---|---|---|
-| ministral-3:14b | 376 | 444 | 70 | **42.2 ± 3.1** (42.5) | 7.9 (6.9) | 44.0 (44.0) |
-| ministral-3:8b | 319 | 536 | 35 | 35.8 ± 3.1 (35.8) | 3.9 (3.3) | 36.6 (36.4) |
-| qwen2.5:7b | 268 | 482 | 140 | 30.1 ± 3.0 (30.4) | 15.7 (14.6) | 32.7 (32.8) |
-| qwen3:8b | 258 | 585 | 47 | 29.0 ± 3.1 (29.2) | 5.3 (4.3) | 29.8 (29.9) |
-| qwen3:14b | 248 | 392 | 250 | 27.9 ± 3.1 (28.0) | 28.1 (26.9) | 32.4 (32.3) |
-| llama3.1:8b | 241 | 498 | 151 | 27.1 ± 3.0 (27.4) | 17.0 (17.4) | 29.6 (30.0) |
-| qwen2.5:14b | 234 | 376 | 280 | 26.3 ± 3.0 (26.5) | 31.5 (27.1) | 31.2 (30.7) |
-| mistral-nemo:12b | 191 | 609 | 90 | 21.5 ± 2.8 (21.2) | 10.1 (9.7) | 22.6 (22.3) |
-| granite4:tiny-h | 106 | 689 | 95 | 11.9 ± 2.1 (11.8) | 10.7 (9.6) | 12.6 (12.4) |
+| ministral-3:14b | 378 | 451 | 61 | **42.5 ± 3.1** (42.2) | 6.9 (7.9) | 44.0 (44.0) |
+| ministral-3:8b | 319 | 542 | 29 | 35.8 ± 3.1 (35.8) | 3.3 (3.9) | 36.4 (36.6) |
+| qwen2.5:7b | 271 | 489 | 130 | 30.4 ± 3.0 (30.1) | 14.6 (15.7) | 32.8 (32.7) |
+| qwen3:8b | 260 | 592 | 38 | 29.2 ± 3.1 (29.0) | 4.3 (5.3) | 29.9 (29.8) |
+| qwen3:14b | 249 | 402 | 239 | 28.0 ± 3.1 (27.9) | 26.9 (28.1) | 32.3 (32.4) |
+| llama3.1:8b | 244 | 491 | 155 | 27.4 ± 3.1 (27.1) | 17.4 (17.0) | 30.0 (29.6) |
+| qwen2.5:14b | 236 | 413 | 241 | 26.5 ± 3.1 (26.3) | 27.1 (31.5) | 30.7 (31.2) |
+| mistral-nemo:12b | 189 | 615 | 86 | 21.2 ± 2.8 (21.5) | 9.7 (10.1) | 22.3 (22.6) |
+| granite4:tiny-h | 105 | 700 | 85 | 11.8 ± 2.0 (11.9) | 9.6 (10.7) | 12.4 (12.6) |
 
 The ranking is identical under both Gemini judges; the choice of judge moves accuracy by at most
 0.3 pp, well inside the CIs. Hedging is the most judge-sensitive metric (up to 4.4 pp for
-`qwen2.5:14b`), because the judges mostly disagree on B vs. C.
+`qwen2.5:14b`), because the judges mostly disagree on B vs. C. Manual check of 50 answers still
+pending (limitation 2).
 
 ### Interim results: small models, 150-question sample (2026-12-06)
 
@@ -434,9 +436,10 @@ point for the open-weight models' tool use.
    version and model weights are identical (enforced by config hash and pinned digests).
 10. **Interim judge:** grades by the local `qwen3:14b` are preliminary; `qwen3:14b` is also one
     of the evaluated models, so it must not be the final judge (self-preference bias).
-11. **Main judge thinks:** `gemini-3.8-flash` used thinking tokens in ~84% of batch grades
+11. **Second judge thinks:** `gemini-3.8-flash` used thinking tokens in 82.8% of batch grades
     despite `thinking_budget: 0`, unlike the non-thinking official judge (Gemini 2.0 Flash).
-    Mitigation: the second judge `gemini-3.5-flash` did not think; report agreement between both.
+    Mitigation: the main judge is `gemini-3.5-flash`, which did not think (D14); 3.8 Flash only
+    serves as robustness check (96.5% agreement).
 
 ---
 
@@ -451,7 +454,7 @@ point for the open-weight models' tool use.
 | O5 | Serper request format verified only empirically (docs site unreachable) | Fine for now: 5/5 test questions returned results |
 | O6 | ~~Complete the full set for all models~~ | Done 2026-12-13: all 9 models × 890 answers, graded by the interim judge |
 | O7 | Free-text tool calls (tool call written into the answer) | Report as tool-use failure; optionally quantify per model in the paper |
-| O8 | `gemini-3.8-flash` ignores `thinking_budget: 0` in batch mode (limitation 11) | Quantified: 82.8% of grades with thinking; disagreement with 3.5 Flash 3.8% (thinking) vs. 1.9% (none); accuracy ±0.3 pp. Decide whether to keep 3.8 as main judge or report 3.5 (non-thinking) as main |
+| O8 | ~~`gemini-3.8-flash` ignores `thinking_budget: 0` in batch mode (limitation 11)~~ | Quantified: 82.8% of grades with thinking; disagreement with 3.5 Flash 3.8% (thinking) vs. 1.9% (none); accuracy ±0.3 pp. Resolved 2026-12-17: 3.5 Flash is the main judge (D14) |
 | O9 | ~~Gemini grades complete for both judges?~~ | Done 2026-12-17: 9 × 890 grades per judge, reports and agreement in Section 5. Next: 50 manually graded answers (`sample-manual`) |
 
 ---

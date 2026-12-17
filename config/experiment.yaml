@@ -20,10 +20,11 @@ num_results: 5               # results per query, as in the notebook
 # Grading
 judge: gemini                # gemini | ollama
 # The official judge gemini-2.0-flash and also 2.5 Flash / 2.5 Flash-Lite are no longer available
-# to new API users (checked 2026-11-29). 3.8 Flash is the main judge; 3.5 Flash, the oldest model
-# still available, re-grades everything to measure how much the choice of judge matters.
-judge_model: gemini-3.8-flash
-second_judge_model: gemini-3.5-flash
+# to new API users (checked 2026-11-29). 3.5 Flash, the oldest model still available, is the main
+# judge: it honours thinking_budget 0, whereas 3.8 Flash thinks in ~83% of batch grades despite it
+# (research log D14). 3.8 Flash re-grades everything to measure how much the choice of judge matters.
+judge_model: gemini-3.5-flash
+second_judge_model: gemini-3.8-flash
 # Thinking off, like the non-thinking Gemini 2.0 Flash used for the leaderboard
 judge_thinking: false
 ollama_judge_model: qwen3:14b
