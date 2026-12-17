@@ -48,6 +48,7 @@ docker compose --profile run run --rm runner probe -m qwen3:8b -m llama3.1:8b   
 docker compose --profile run run --rm runner run   -m qwen3:8b                  # resumable
 docker compose --profile run run --rm runner run   -m qwen3:8b --sample 150     # fixed random subset first
 docker compose --profile run run --rm runner grade -m qwen3:8b                  # main judge
+docker compose --profile run run --rm runner grade-batch --all                  # main judge, Batch API (half price)
 docker compose --profile run run --rm runner grade -m qwen3:8b --judge ollama   # local judge (qwen3:14b)
 docker compose --profile run run --rm runner grade -m qwen3:8b --second         # second judge
 docker compose --profile run run --rm runner sample-manual                      # 50 for hand grading
@@ -99,6 +100,38 @@ Deliberate differences, all in `config/experiment.yaml`:
 | Judge errors | silently graded "C" | still "C", but `judge_error` recorded; `grade --retry-errors` | errors must not look like hedging |
 | Bootstrap CI | `random.seed(0)` (does **not** seed `DataFrame.sample`) | seeded `numpy` generator | reproducible CIs |
 | Search | Brave | Serper (Google results) by default; Tavily and Brave selectable | no Brave access for this project; see [Search backends](#search-backends) |
+
+## Grading with the Gemini Batch API
+
+`grade-batch` grades the stored answers through the
+[Gemini Batch API](https://ai.google.dev/gemini-api/docs/batch-api) at half the normal price.
+It sends exactly the same request as `grade` (verbatim grader prompt, temperature 0, thinking
+off, no tools: the judge only compares an answer with the gold answer, so no Search grounding)
+and writes to the same `grades.gemini_<model>.jsonl` files, so `report` cannot tell the two apart.
+Needs a paid (Tier 1) `GOOGLE_API_KEY`.
+
+```bash
+fe grade-batch --all                    # all 9 models with the main judge, runs until done
+fe grade-batch --all --second           # same with the second judge
+fe grade-batch --all --no-wait          # one step: collect finished jobs, submit, exit
+fe report --judge gemini/gemini-3.8-flash
+```
+
+- **Queue limit.** Tier 1 allows 3M queued tokens per model across all active jobs (Dec 2026).
+  The full set (9 × 890 answers) is about 13M input tokens, so the command splits it into jobs of
+  at most `--max-enqueued-tokens` (default 2.7M, measured with `countTokens` plus 10% margin) and
+  submits the next job when one finishes: about 6 jobs in sequence.
+- **Resumable.** Job names and their answers are kept in `results/batches/<judge>/state.json`.
+  Stopping the command does not stop the jobs on Google's side; rerunning it picks them up.
+  The request files next to it contain the dataset and are git-ignored.
+- **Errors.** Failed requests are recorded as `judge_error` (grade "C", like `grade`) and
+  resubmitted up to 3 times. If every request of a new job fails, the command stops and prints the
+  first error instead of retrying.
+- **Cost.** About 13M input tokens and one output token per grade: about $5 with Gemini 3.8
+  Flash batch prices of Dec 2026 ($0.375 per 1M input tokens; prices double from 2027).
+- **Switching.** `grade` and `grade-batch` skip answers that already have a valid grade from the
+  same judge, so you can switch between them at any time (stop `grade-batch` first and let its
+  active jobs finish or expire, otherwise both may grade the same answers).
 
 ## Search backends
 
